@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>재고배분 실행·검증</title>
+<style>
+:root{
+  --bg:#fafafa; --panel:#fff; --raised:#f4f4f5; --line:rgba(23,23,23,.09); --ink:#171717; --sub:#525252; --mute:#737373;
+  --accent:#0f5c5c; --ok:#17794a; --warn:#96600a; --bad:#c4291c;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","D2Coding","NanumGothicCoding",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/20px "Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","NanumGothic",sans-serif;font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono);font-size:13px}
+header{display:flex;align-items:center;gap:12px;height:56px;padding:0 24px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header h1{font-size:16px;line-height:1;margin:0;font-weight:600}
+.tag{font-size:12px;line-height:16px;padding:2px 8px;border-radius:6px;background:var(--raised);color:var(--sub)}
+header .sp{flex:1}
+header label{font-size:12px;color:var(--mute)}
+#bar{position:fixed;left:0;top:0;height:2px;width:100%;background:var(--accent);transform:scaleX(0);transform-origin:left;z-index:9;opacity:0}
+body.busy #bar{opacity:1;transform:scaleX(.92);transition:transform var(--busy,500ms) var(--ease)}
+select,input[type=text],input[type=number]{font:inherit;height:32px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+select:focus-visible,input:focus-visible,.btn:focus-visible,nav button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input[type=number]{width:96px}
+input.changed{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.wrap{display:grid;grid-template-columns:240px 1fr;min-height:calc(100vh - 56px)}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:0 12px 24px}
+nav h2{font-size:12px;line-height:16px;color:var(--mute);margin:24px 8px 8px;font-weight:400}
+nav button{display:flex;align-items:center;gap:8px;width:100%;height:32px;margin-bottom:2px;text-align:left;padding:0 8px;border:0;background:none;font:inherit;color:var(--sub);border-radius:8px;cursor:pointer;transition:background-color 140ms var(--ease),color 140ms var(--ease)}
+nav button:hover{background:var(--raised);color:var(--ink)}
+nav button.on{background:var(--raised);color:var(--ink);font-weight:500}
+nav button .n{font-family:var(--mono);color:var(--mute);font-size:12px;width:20px}
+nav button .dot{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--mute)}
+main{padding:32px 32px 64px;max-width:1240px}
+main.enter>*{animation:rise 320ms var(--ease) both}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+main h2{font-size:24px;line-height:32px;margin:0 0 4px;font-weight:500}
+.lead{color:var(--sub);margin:0 0 24px;max-width:72ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 24px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.card h3{font-size:15px;line-height:20px;margin:0 0 12px;font-weight:500}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:4px}
+.field>span{font-size:12px;line-height:16px;color:var(--mute)}
+.btn{font:inherit;height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;color:var(--ink);white-space:nowrap;transition:background-color 140ms var(--ease),transform 140ms var(--ease)}
+.btn:hover{background:var(--raised)}
+.btn:active{transform:scale(.98)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}
+.btn.pri:hover{background:#0b4a4a}
+.btn.danger{color:var(--bad)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.loading{color:transparent;position:relative;pointer-events:none}
+.btn.loading::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid currentColor;border-color:var(--mute) transparent var(--mute) transparent;animation:spin 700ms linear infinite}
+.btn.pri.loading::after{border-color:#fff transparent #fff transparent}
+@keyframes spin{to{transform:rotate(360deg)}}
+.file{display:flex;align-items:center;gap:8px;height:32px}
+.file input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.file .fname{color:var(--mute);max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file .fname.has{color:var(--ink)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;line-height:16px;color:var(--mute);font-weight:400}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right}
+.st{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;color:var(--ink)}
+.st i{width:8px;height:8px;border-radius:50%;background:var(--mute);flex:none}
+.c-ok i{background:var(--ok)} .c-warn i{background:var(--warn)} .c-bad i{background:var(--bad)} .c-info i{background:var(--accent)} .c-mute{color:var(--mute)}
+.c-bad{color:var(--bad)}
+.grid5{display:grid;grid-template-columns:repeat(5,1fr);border:1px solid var(--line);border-radius:8px}
+.stat{padding:16px;border-left:1px solid var(--line)}
+.stat:first-child{border-left:0}
+.stat b{display:block;font-size:28px;line-height:32px;font-weight:500}
+.stat>span{display:block;font-size:12px;line-height:16px;color:var(--mute);margin-top:4px}
+.stat i{font-style:normal;font-size:12px;line-height:16px;display:block;margin-top:8px;color:var(--sub);white-space:nowrap}
+.note+.row,.note+.btn{margin-top:12px}
+b,strong{font-weight:600}
+th,td.mono{white-space:nowrap}
+h3 .st,h3 .note{margin-left:8px}
+.file .btn{display:inline-flex;align-items:center}
+.up,.down{color:var(--ink);font-weight:500} .same{color:var(--mute)}
+.note{font-size:12px;line-height:16px;color:var(--mute);margin:8px 0 0}
+span.note{margin:0;font-weight:400}
+.msg{padding:12px 16px;border-radius:8px;margin:12px 0;background:var(--raised);border-left:3px solid var(--mute);color:var(--ink)}
+.msg.bad{border-left-color:var(--bad)} .msg.warn{border-left-color:var(--warn)} .msg.ok{border-left-color:var(--ok)} .msg.info{border-left-color:var(--accent)}
+.msg .btn{margin-left:8px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:16px 0 4px}
+.steps div{font-size:12px;line-height:16px;color:var(--mute);padding-top:8px;position:relative}
+.steps div::before,.steps div::after{content:"";position:absolute;left:0;top:0;height:2px;width:100%;border-radius:1px;background:var(--line)}
+.steps div::after{background:var(--ink);transform:scaleX(0);transform-origin:left}
+.steps div.done{color:var(--ink)} .steps div.done::after{transform:scaleX(1)}
+.steps div.now{color:var(--ink);font-weight:500} .steps div.now::after{background:var(--accent);animation:fill var(--dur,1s) linear both}
+.steps div.hold::after{background:var(--warn);transform:scaleX(1)}
+.steps div.fail{color:var(--bad)} .steps div.fail::after{background:var(--bad);transform:scaleX(1)}
+@keyframes fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.params{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 24px}
+ul.plan{margin:0 0 12px;padding-left:20px}
+ul.plan li{margin-bottom:4px}
+#toast{position:fixed;right:24px;bottom:24px;background:var(--ink);color:#fff;padding:12px 16px;border-radius:8px;opacity:0;transform:translateY(8px);transition:opacity 200ms var(--ease),transform 200ms var(--ease);max-width:420px;pointer-events:none}
+#toast.show{opacity:1;transform:none}
+.order{display:inline-block;width:20px;font-family:var(--mono);font-size:12px;color:var(--mute)}
+code{font-family:var(--mono);font-size:13px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+@media (max-width:900px){.wrap{grid-template-columns:1fr} nav{border-right:0;border-bottom:1px solid var(--line)} .grid5,.params,.two{grid-template-columns:1fr 1fr} .stat{border-left:0}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:1ms!important;transition-duration:1ms!important}}
+
+.tagx{display:inline-block;font-size:11px;line-height:16px;padding:0 6px;border-radius:4px;background:var(--raised);color:var(--sub);white-space:nowrap}
+.tagx.new,.tagx.ai{background:#e7f1f0;color:var(--accent)}
+tr.hl td{background:#f3f8f7}
+.sw{position:relative;display:inline-block;width:36px;height:20px}
+.sw input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.sw i{position:absolute;inset:0;border-radius:10px;background:#d4d4d4;transition:background-color 140ms var(--ease);pointer-events:none}
+.sw i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform 140ms var(--ease)}
+.sw input:checked+i{background:var(--accent)} .sw input:checked+i::after{transform:translateX(16px)}
+.sw input:disabled+i{opacity:.45}
+label.ck{display:inline-flex;align-items:center;gap:8px;height:32px;cursor:pointer}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}
+input:disabled,select:disabled{background:var(--raised);color:var(--mute)}
+.tm{border:1px solid var(--line);border-radius:8px;padding:16px;background:var(--bg)}
+.tm p{margin:4px 0 12px;color:var(--sub)} .tq{padding:12px 0;border-top:1px solid var(--line)}
+.opts{display:flex;gap:8px;margin-top:8px} .opts span{font-size:12px;line-height:16px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.chat{display:flex;flex-direction:column;gap:12px;min-height:120px;max-height:440px;overflow:auto;padding:4px}
+.bub{max-width:76%;padding:12px 16px;border-radius:12px;line-height:22px}
+.bub.me{align-self:flex-end;background:var(--ink);color:#fff}
+.bub.ai{align-self:flex-start;background:var(--raised)}
+.bub table{margin-top:8px;background:#fff;border-radius:8px}
+.src{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center} .src span{font-size:12px;color:var(--mute)}
+.bub.wait{display:flex;gap:4px;padding:16px} .bub.wait i{width:6px;height:6px;border-radius:50%;background:var(--mute);animation:blink 1s infinite both}
+.bub.wait i:nth-child(2){animation-delay:.15s} .bub.wait i:nth-child(3){animation-delay:.3s}
+@keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+</style>
+</head>
+<body>
+<header>
+  <h1>재고배분 실행·검증</h1>
+  <span class="tag mono">v0.2</span>
+  <span class="sp"></span>
+  <label for="role">접속 역할</label>
+  <select id="role">
+    <option value="user">현업 사용자</option>
+    <option value="sop">S&amp;OP 담당자</option>
+  </select>
+</header>
+<div class="wrap">
+  <nav id="nav"></nav>
+  <main id="main"></main>
+</div>
+<div id="bar"></div>
+<div id="toast"></div>
+
+<script>
+// ---------- 기준 데이터 ----------
+const DAY = '20270203';
+const MENU = {user:[['등록',[['prm','P1','프로그램·파라미터']]]],
+              sop:[['운영',[['run','R1','운영 실행'],['rv','R2','검토 리스트'],['erp','R3','ERP 전달']]],['기록',[['agent','','이력 조회']]]]};
+// [키, 이름, 값, 코드 기본값, 설명, 종류]
+const BASE_PARAMS = [
+  ['base_doi','기본커버일수',7,7,'상품별 목표 재고일수','num'],
+  ['min_days','결품방지 최소보장일수',3,5,'점별로 반드시 남기는 판매 일수','num'],
+  ['jc_protect_days','점센터 보호 일수',3,3,'점센터에서 보내지 않고 남기는 일수','num'],
+  ['hyst_min_qty','최소 보충 수량',3,3,'이 수량 미만의 이동은 생략','num'],
+  ['online_mfg_max_months','제조 경과 제외 기준(개월)',21,12,'오프→온 전환 제외: 제조년월 경과 N개월 이상','num'],
+  ['tmul_only_sourcing','통물 한정',false,false,'켜면 이동분을 통물 귀속분에서만 차감','bool'],
+  ['no_jc_transfer_stores','점센터 이동 제외 점','인천공항T1, 인천공항T2','(없음)','점센터 재고를 주고받지 않는 점','list'],
+  ['min_keep_qty','min_keep_qty',1,null,'설명 정보 없음','num','unused'],
+];
+const NEW_PARAM = ['holiday_cover_days','연휴 대비 결품 방지 일수',5,0,'연휴 기간에 추가로 확보하는 판매 일수','num','new'];
+const TPL = {'운영값':{}, '평일 기본':{}, '주말':{min_days:4}, '연휴 전':{min_days:5}};
+const REVIEW = [
+  {no:1,type:'Rule + AI',kind:'온라인 미전시 의심',sku:'2000000052 · 브랜드 C1 상품 4',why:'온라인 판매 0개, 오프라인 판매 상위 5%. 온라인 전환 40개',q:'온라인에 전시되어 있는지 확인 부탁드립니다.',md:'MD A'},
+  {no:2,type:'Rule',kind:'과다 재고 이동',sku:'2000000066 · 브랜드 C3 상품 6',why:'명동본점 → 월드타워 28개. 보유 재고의 82%',q:'이동 수량이 적정한지 확인 부탁드립니다.',md:'MD A'},
+  {no:3,type:'Rule + AI',kind:'마진 그룹 불일치',sku:'2000000017 · 브랜드 A3 상품 5',why:'인천공항T1 부족 18개. 그룹 밖 부산점에 31개 보유',q:'그룹이 달라 이동하지 못했습니다. 그룹 정책 검토가 필요한지 확인 부탁드립니다.',md:'MD B'},
+  {no:4,type:'Rule',kind:'추가 발주 필요',sku:'2000000101 · 브랜드 E1 상품 5',why:'판매 추세 기준 9일 내 소진 예상. 양수 가능 재고 없음',q:'추가 발주를 검토해 주십시오.',md:'MD B'},
+  {no:5,type:'Rule + AI',kind:'과거 유사 이슈',sku:'2000000079 · 브랜드 D1 상품 1',why:'제주공항 입고 36개. 유사 사례 1건: 2027-01-12 진열 공간 부족으로 이동 제외',q:'이번에는 입고가 가능한지 확인 부탁드립니다.',md:''},
+  {no:6,type:'Rule',kind:'과다 재고 이동',sku:'2000000113 · 브랜드 E3 상품 5',why:'인천공항T2 → 김포공항 22개. 판매 12일치',q:'이동 수량이 적정한지 확인 부탁드립니다.',md:'MD C'},
+];
+const QA = {
+  q1:{q:'지난주 인천공항T1에 브랜드 A3 상품 5가 배분되지 않은 이유는?',
+      a:'1월 27일 실행(R-0024)에서 인천공항T1의 부족 수량 18개를 채우지 못했습니다. 사유는 <b>양수도 그룹 내 양수 가능수량 부족</b>입니다. 같은 그룹의 월드타워와 명동본점에는 여유 재고가 없었고, 그룹이 다른 부산점에는 31개가 있었습니다.',
+      src:['실행 R-0024 · 2027-01-27 · 미충전 부족분','양수도 그룹 v3 (2027-01-15 등록)']},
+  q2:{q:'결품방지 최소보장일수는 최근 언제, 왜 바뀌었나?',
+      a:'최근 30일간 2번 바뀌었습니다.<table><tr><th>일자</th><th>변경</th><th>사유</th><th>변경자</th></tr><tr><td class="mono">2027-01-20</td><td>3 → 4</td><td>주말 판매 증가에 대비</td><td>S&amp;OP 담당자</td></tr><tr><td class="mono">2027-02-01</td><td>4 → 3</td><td>설 연휴 전 재고 분산을 줄이기 위해 원복</td><td>S&amp;OP 담당자</td></tr></table>',
+      src:['파라미터 변경 이력 2건','템플릿 \'주말\' 수정 이력']},
+  q3:{q:'지난 2주 양수도 효과를 요약해줘',
+      a:'1월 20일부터 2월 2일까지 이동 412건을 실행했습니다. 이동 후 7일간 양수 점의 재고 감소량은 이동 수량의 64%였고, 결품이 발생한 상품은 38개에서 21개로 줄었습니다. <span class="note">이동 전후를 비교한 값이며, 양수도만의 효과로 단정할 수 없습니다.</span>',
+      src:['운영 실행 14건 (R-0017 ~ R-0030)','일별 재고 스냅샷']},
+};
+const S = {role:'user', page:'prm', ver:'V-002', params:BASE_PARAMS.map(p=>p.slice()), off:{}, tpl:'운영값', regMsg:'', tplSaved:'',
+           pre:false, fixed:false, ack:false, run:null, picked:{}, assign:{}, sent:null, answered:false, approved:false,
+           recheck:false, deliver:null, retry:false, chat:[]};
+const $ = s=>document.querySelector(s);
+const h = s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2800)}
+function st(cls,t){return `<span class="st c-${cls}"><i></i>${t}</span>`}
+function busy(btn,ms){return new Promise(r=>{document.body.style.setProperty('--busy',ms+'ms');document.body.classList.add('busy');if(btn)btn.classList.add('loading');
+  setTimeout(()=>{document.body.classList.remove('busy');if(btn)btn.classList.remove('loading');r()},ms)})}
+function val(k){const p=S.params.find(x=>x[0]===k);const t=TPL[S.tpl]||{};return k in t?t[k]:p[2]}
+
+// ---------- 화면 ----------
+const P = {};
+P.prm = ()=>{
+  const rows = S.params.map(p=>{
+    const [k,name,v,def,desc,kind,flag]=p, off=!!S.off[k], cur=val(k), changed=cur!==v;
+    const input = kind==='bool' ? `<select id="v-${k}" ${off?'disabled':''}><option ${cur?'':'selected'}>끔</option><option ${cur?'selected':''}>켬</option></select>`
+      : `<input type="${kind==='num'?'number':'text'}" id="v-${k}" value="${h(cur)}" ${off?'disabled':''} class="${changed?'changed':''}" style="${kind==='list'?'width:220px':''}">`;
+    const tag = flag==='new'?'<span class="tagx new">신규</span>':flag==='unused'?'<span class="tagx">코드에서 사용 안 함</span>':'';
+    const canOff = def!==null;
+    return `<tr class="${flag==='new'?'hl':''}"><td><b>${h(name)}</b> ${tag}<div class="note mono">${k}</div></td><td>${input}${off?`<div class="note">코드 기본값 ${h(def)} 적용</div>`:''}</td>
+      <td><label class="sw"><input type="checkbox" id="tg-${k}" ${off?'':'checked'} ${canOff?'':'disabled'}><i></i></label>${canOff?'':'<div class="note">기본값 없음</div>'}</td><td class="c-mute">${h(desc)}</td></tr>`}).join('');
+  return `<h2>프로그램·파라미터</h2><p class="lead">등록한 프로그램과 JSON 파일에서 항목을 읽어 화면을 구성합니다. 새 항목은 등록하면 바로 나타납니다.</p>
+  <div class="card"><h3>새 버전 등록</h3><div class="row">
+    <div class="field"><span>프로그램 파일 (pipeline.py)</span><label class="file"><input type="file" id="fpy"><span class="btn">파일 선택</span><span class="fname" id="fpy-n">선택한 파일 없음</span></label></div>
+    <div class="field"><span>파라미터 파일 (settings.json)</span><label class="file"><input type="file" id="fjson"><span class="btn">파일 선택</span><span class="fname" id="fjson-n">선택한 파일 없음</span></label></div>
+    <div class="field"><span>설명 파일 (선택)</span><label class="file"><input type="file" id="fmeta"><span class="btn">파일 선택</span><span class="fname" id="fmeta-n">선택한 파일 없음</span></label></div>
+    <button class="btn pri" id="reg">등록</button></div>${S.regMsg}</div>
+  <div class="card"><h3>파라미터 <span class="note mono">${S.ver} · ${S.params.length}개 항목</span></h3>
+    <div class="row" style="margin-bottom:12px"><div class="field"><span>템플릿</span><select id="tpl">${Object.keys(TPL).map(t=>`<option ${t===S.tpl?'selected':''}>${t}</option>`).join('')}</select></div>
+      <div class="field"><span>현재 값을 템플릿으로 저장</span><input type="text" id="tplname" placeholder="템플릿 이름" style="width:200px"></div><button class="btn" id="tplok">저장</button>${S.tplSaved}</div>
+    <table><tr><th style="width:30%">항목</th><th style="width:26%">값</th><th style="width:12%">반영</th><th>설명</th></tr>${rows}</table></div>`};
+
+P.run = ()=>{
+  const hol = S.params.find(p=>p[0]==='holiday_cover_days');
+  let pre='';
+  if(S.pre){
+    const need = !S.fixed;
+    pre = `<div class="card"><h3>실행 전 확인 <span class="note">템플릿 연휴 전 · 운영 버전 ${S.ver} · 입력 ${DAY}</span></h3>
+      <table><tr><th>주요 파라미터</th><th class="num">운영값</th><th class="num">이번 실행</th><th>비고</th></tr>
+        <tr><td>결품방지 최소보장일수</td><td class="num">3</td><td class="num"><b>5</b></td><td>${st('info','템플릿에서 변경 · 직전 실행과 다름')}</td></tr>
+        <tr><td>연휴 대비 결품 방지 일수</td><td class="num">5</td><td class="num"><b>${S.fixed?7:5}</b></td><td>${S.fixed?st('info','이번 실행에서 변경'):'운영값과 같음'}</td></tr>
+        <tr><td>기본커버일수</td><td class="num">7</td><td class="num">7</td><td>운영값과 같음</td></tr>
+        <tr><td>점센터 이동 제외 점</td><td class="num">인천공항T1, T2</td><td class="num">인천공항T1, T2</td><td>운영값과 같음</td></tr></table>
+      ${need?`<div class="msg warn"><b>연휴 3일 전입니다.</b> 연휴 대비 결품 방지 일수가 5로, 연휴 전 기준(7)보다 낮습니다. <button class="btn" id="fix">7로 변경</button></div>`
+            :`<div class="msg ok">연휴 대비 결품 방지 일수를 7로 변경했습니다. 이번 실행에만 적용됩니다.</div>`}
+      <div class="msg info">최근 7일간 점·센터 배분 실행이 없었습니다. 이번 템플릿은 점·센터 배분을 포함합니다.</div>
+      <div class="row" style="margin-top:12px"><label class="ck"><input type="checkbox" id="ack" ${S.ack?'checked':''}> 주요 파라미터와 알림을 확인했습니다</label>
+        <button class="btn pri" id="go" ${S.ack?'':'disabled'}>실행</button></div></div>`}
+  let run='';
+  if(S.run){
+    const names=['입력 검증','프로그램 실행','규칙 5개 확인','AI 검토'];
+    run = `<div class="card"><h3>실행 R-0031 ${S.run.done?st('ok','완료'):st('info','진행 중')}</h3>
+      <div class="steps">${names.map((n,i)=>`<div class="${i<S.run.step?'done':i===S.run.step&&!S.run.done?'now':S.run.done?'done':''}" style="--dur:${S.run.dur||1000}ms">${i+1}. ${n}</div>`).join('')}</div>
+      ${S.run.done?`<div class="msg ok">업무 규칙 5개를 모두 통과했습니다. 검토 리스트 6건이 생성되었습니다. <button class="btn" id="torv">검토 리스트 보기</button></div>`:'<p class="note">실행 중 · 끝나면 결과가 이 화면에 표시됩니다</p>'}</div>`}
+  return `<h2>운영 실행</h2><p class="lead">예약한 시각에 지정한 템플릿으로 실행합니다. 필요하면 바로 실행할 수 있습니다.</p>
+  <div class="card"><h3>예약</h3><table><tr><th>일정</th><th>템플릿</th><th>다음 실행</th><th>상태</th></tr>
+    <tr><td>평일 09:00</td><td>평일 기본</td><td class="mono">2027-02-10 09:00</td><td>${st('ok','예약됨')}</td></tr>
+    <tr><td>토·일 09:00</td><td>주말</td><td class="mono">2027-02-13 09:00</td><td>${st('ok','예약됨')}</td></tr>
+    <tr><td>연휴 전 3일 (2/3 ~ 2/5) 09:00</td><td>연휴 전</td><td class="mono">2027-02-04 09:00</td><td>${st('ok','예약됨')}</td></tr>
+    <tr><td>주차별 팔림새 자료 도착 시</td><td>평일 기본</td><td class="c-mute">자료 도착 대기</td><td>${st('warn','대기')}</td></tr></table>
+    <p class="note">일정이 겹치면 날짜를 지정한 일정이 우선합니다. 연휴(2/6 ~ 2/9)는 달력에 따라 건너뜁니다. 예약 실행도 시작 전에 적용할 템플릿과 주요 값을 담당자에게 알립니다.</p></div>
+  <div class="card"><h3>지금 실행</h3><div class="row"><div class="field"><span>템플릿</span><select id="rtpl">${Object.keys(TPL).filter(t=>t!=='운영값').map(t=>`<option ${t==='연휴 전'?'selected':''}>${t}</option>`).join('')}</select></div>
+    <div class="field"><span>입력 일자</span><select><option>${DAY} · 준비됨</option></select></div><button class="btn pri" id="pre" ${S.run?'disabled':''}>실행 전 확인</button></div></div>${pre}${run}`};
+
+P.rv = ()=>{
+  if(!S.run||!S.run.done) return `<h2>검토 리스트</h2><p class="lead">운영 실행이 끝나면 검토 리스트가 만들어집니다.</p>`;
+  const n = Object.values(S.picked).filter(Boolean).length;
+  const mds = new Set(REVIEW.filter(r=>S.picked[r.no]).map(r=>r.md||S.assign[r.no]||'?'));
+  const blocked = [...mds].includes('?');
+  const rows = REVIEW.map(r=>{
+    const md = r.md||S.assign[r.no]||'';
+    let stt = S.sent&&S.picked[r.no] ? st('info','발송됨 '+S.sent) : '<span class="c-mute">—</span>';
+    if(S.answered&&r.no===1) stt = st('ok','답변: 이동 제외')+'<div class="note">행사 전용 상품이라 온라인에 전시하지 않음</div>';
+    const who = md ? h(md) : `<select id="as-${r.no}"><option value="">담당자 미지정</option><option>MD A</option><option>MD B</option><option>MD C</option></select>`;
+    return `<tr><td><input type="checkbox" id="ck-${r.no}" ${S.picked[r.no]?'checked':''} ${S.sent?'disabled':''}></td>
+      <td><b>${r.kind}</b><div><span class="tagx ${r.type==='Rule'?'':'ai'}">${r.type}</span></div></td><td class="mono">${r.sku}</td><td>${h(r.why)}</td><td>${h(r.q)}</td><td>${who}</td><td>${stt}</td></tr>`}).join('');
+  let after='';
+  if(S.sent){
+    after = `<div class="two"><div class="card"><h3>담당자별 발송 <span class="note">${S.sent}</span></h3><table><tr><th>담당 MD</th><th class="num">질문</th><th>상태</th></tr>
+        <tr><td>MD A</td><td class="num">2</td><td>${S.answered?st('ok','1건 답변'):st('info','발송됨')}</td></tr><tr><td>MD B</td><td class="num">1</td><td>${st('info','발송됨')}</td></tr><tr><td>MD C</td><td class="num">1</td><td>${st('info','발송됨')}</td></tr></table>
+        <div class="msg info">답변을 기다리지 않고 결과 승인을 진행할 수 있습니다. <button class="btn pri" id="approve" ${S.approved?'disabled':''}>${S.approved?'승인됨':'결과 승인'}</button></div></div>
+      <div class="card"><h3>Teams 메시지 <span class="note">MD A에게 보낸 내용</span></h3><div class="tm"><b>재고배분 확인 요청 (${DAY} 실행, 2건)</b><p>아래 항목의 확인과 답변을 부탁드립니다. 회신 기한: 오늘 15:00</p>
+        <div class="tq"><b>1. 2000000052 · 브랜드 C1 상품 4</b><br><span class="c-mute">온라인 판매 0개, 오프라인 판매 상위 5%. 온라인 전환 40개</span><br>온라인에 전시되어 있는지 확인 부탁드립니다.<div class="opts"><span>정상</span><span>이동 제외</span><span>수량 조정 요청</span></div></div>
+        <div class="tq"><b>2. 2000000066 · 브랜드 C3 상품 6</b><br><span class="c-mute">명동본점 → 월드타워 28개. 보유 재고의 82%</span><br>이동 수량이 적정한지 확인 부탁드립니다.<div class="opts"><span>정상</span><span>이동 제외</span><span>수량 조정 요청</span></div></div></div></div></div>`}
+  return `<h2>검토 리스트</h2><p class="lead">Rule과 AI가 확인을 제안한 항목입니다. 보낼 질문을 골라 담당 MD에게 확인과 답변을 요청합니다.</p>
+  <div class="card"><h3>실행 R-0031 <span class="note">${DAY} · 6건 · 최종 판단은 담당자</span></h3>
+    <table><tr><th></th><th>검토 사례</th><th>상품</th><th>근거</th><th>질문</th><th>담당 MD</th><th>상태</th></tr>${rows}</table>
+    <div class="row" style="margin-top:16px"><button class="btn pri" id="send" ${n&&!blocked&&!S.sent?'':'disabled'}>선택한 질문 Teams 발송</button>
+      <span class="note" id="sel">${S.sent?'발송을 마쳤습니다':n?`${n}건 선택 · 담당자 ${mds.size}명${blocked?' · 담당자를 지정해야 발송할 수 있습니다':''}`:'보낼 질문을 선택하세요'}</span></div></div>${after}`};
+
+P.erp = ()=>{
+  if(!S.approved) return `<h2>ERP 전달</h2><p class="lead">결과를 승인한 뒤에 전달할 수 있습니다.</p>`;
+  let c1 = `<button class="btn pri" id="recheck">최신 재고로 재확인</button>`;
+  if(S.recheck) c1 = `<div class="grid5" style="grid-template-columns:repeat(4,1fr)"><div class="stat"><b>1,284</b><span>전달 대상 행</span></div><div class="stat"><b>1,271</b><span>정상</span></div><div class="stat"><b>9</b><span>수량 조정</span><i>현재 재고에 맞춰 축소</i></div><div class="stat"><b>4</b><span>제외</span><i>현재 재고 없음</i></div></div>
+    <table style="margin-top:12px"><tr><th>상품</th><th>구간</th><th class="num">배분 수량</th><th class="num">현재 재고</th><th>처리</th></tr>
+      <tr><td class="mono">2000000058</td><td>인천공항T2 → 인천공항T1</td><td class="num">12</td><td class="num">8</td><td>${st('warn','수량 조정 12 → 8')}</td></tr>
+      <tr><td class="mono">2000000101</td><td>월드타워 → 명동본점</td><td class="num">6</td><td class="num">5</td><td>${st('warn','수량 조정 6 → 5')}</td></tr>
+      <tr><td class="mono">2000000124</td><td>부산 → 김해공항</td><td class="num">4</td><td class="num">0</td><td>${st('bad','제외')}</td></tr></table><p class="note">재고 기준 시각 10:48 · 조정 13건 중 3건 표시</p>`;
+  let c2 = `<button class="btn pri" id="deliver" ${S.recheck?'':'disabled'}>전달 구역에 생성</button>`;
+  if(S.deliver){
+    const names=['① 온→오프 전환','② 양수도','③ 오프→온 전환','ELITE 반영 결과 수신'];
+    c2 = `<div class="steps">${names.map((n,i)=>`<div class="${i<S.deliver.step||S.deliver.done?'done':i===S.deliver.step?'now':''}" style="--dur:${S.deliver.dur||1000}ms">${n}</div>`).join('')}</div>`;
+    if(S.deliver.done) c2 += `<div class="grid5" style="grid-template-columns:repeat(3,1fr);margin-top:16px"><div class="stat"><b>1,280</b><span>전달</span></div><div class="stat"><b>${S.retry?'1,279':'1,277'}</b><span>반영 성공</span></div><div class="stat"><b>${S.retry?1:3}</b><span>${S.retry?'제외 처리':'반영 실패'}</span></div></div>
+      ${S.retry?`<div class="msg ok">실패 3건을 다시 전달해 2건이 반영되었습니다. 1건은 재고가 없어 제외했습니다.</div>`
+      :`<table style="margin-top:12px"><tr><th>상품</th><th>구간</th><th class="num">수량</th><th>ELITE 회신</th></tr>
+        <tr><td class="mono">2000000031</td><td>명동본점 → 제주</td><td class="num">3</td><td>${st('bad','재고 부족 (반영 시점)')}</td></tr>
+        <tr><td class="mono">2000000090</td><td>월드타워 → 온라인</td><td class="num">5</td><td>${st('bad','재고 부족 (반영 시점)')}</td></tr>
+        <tr><td class="mono">2000000139</td><td>부산 → 김해공항</td><td class="num">2</td><td>${st('bad','재고 부족 (반영 시점)')}</td></tr></table>
+        <div class="row" style="margin-top:12px"><button class="btn pri" id="retry">실패 건 재확인 후 재전달</button><button class="btn">실패 건 제외</button></div>`}`}
+  return `<h2>ERP 전달</h2><p class="lead">승인된 결과를 전달 구역에 두면 IS팀 수신 프로그램이 ELITE에 반영하고 결과를 회신합니다.</p>
+  <div class="card"><h3>1. 전달 전 재고 재확인 <span class="note">실행 R-0031 · 승인됨</span></h3>${c1}</div>
+  <div class="card"><h3>2. 전달과 반영 결과</h3>${c2}</div>`};
+
+P.agent = ()=>{
+  const log = S.chat.map(m=>m.who==='me'?`<div class="bub me">${h(m.t)}</div>`:m.wait?`<div class="bub ai wait"><i></i><i></i><i></i></div>`
+    :`<div class="bub ai">${m.t}<div class="src"><span>근거</span>${m.src.map(x=>`<code>${h(x)}</code>`).join('')}</div></div>`).join('');
+  return `<h2>이력 조회</h2><p class="lead">보관된 실행 결과와 정책 변경 이력을 대화로 조회합니다. 답변에는 근거가 함께 표시됩니다.</p>
+  <div class="card"><div class="chips">${Object.entries(QA).map(([k,v])=>`<button class="btn" id="${k}">${h(v.q)}</button>`).join('')}</div>
+    <div class="chat">${log||'<p class="note">위의 예시를 고르거나 질문을 입력하세요</p>'}</div>
+    <div class="row" style="margin-top:12px"><input type="text" id="ask" placeholder="질문 입력" style="flex:1;min-width:320px"><button class="btn pri" id="asked">질문</button></div></div>`};
+
+// ---------- 동작 ----------
+function renderNav(){
+  $('#nav').innerHTML = MENU[S.role].map(([g,items])=>`<h2>${g}</h2>`+items.map(([id,n,t])=>`<button data-p="${id}" class="${S.page===id?'on':''}"><span class="n">${n}</span>${t}${id==='rv'&&S.run&&S.run.done?'<span class="dot">6</span>':''}</button>`).join('')).join('');
+  $('#nav').querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.p))}
+function render(enter){const m=$('#main');m.innerHTML=P[S.page]();m.classList.toggle('enter',!!enter);renderNav();bind()}
+function go(p){S.page=p;render(true);window.scrollTo(0,0)}
+function ask(k){const qa=QA[k];S.chat.push({who:'me',t:qa.q},{who:'ai',wait:true});render();const box=$('.chat');box.scrollTop=box.scrollHeight;
+  setTimeout(()=>{S.chat.pop();S.chat.push({who:'ai',t:qa.a,src:qa.src});render();const b=$('.chat');b.scrollTop=b.scrollHeight},1500)}
+async function stage(obj,durs){for(let i=0;i<durs.length;i++){obj.step=i;obj.dur=durs[i];render();await new Promise(r=>setTimeout(r,durs[i]))}obj.done=true;render()}
+function bind(){
+  const on=(id,ev,fn)=>{const e=$('#'+id);if(e)e[ev]=fn};
+  ['fpy','fjson','fmeta'].forEach(id=>on(id,'onchange',e=>{const n=$('#'+id+'-n');n.textContent=e.target.files[0]?e.target.files[0].name:'선택한 파일 없음';n.classList.toggle('has',!!e.target.files[0])}));
+  on('reg','onclick',async e=>{if(!$('#fpy').files[0]||!$('#fjson').files[0]){toast('프로그램 파일과 파라미터 파일을 모두 선택하세요');return}
+    await busy(e.target,1400);S.ver='V-003';if(!S.params.find(p=>p[0]===NEW_PARAM[0]))S.params.push(NEW_PARAM.slice());
+    S.regMsg='<div class="msg ok"><b>V-003으로 등록했습니다.</b> 문법·라이브러리 검사를 통과했고, JSON에서 새 항목 1개를 찾아 아래 화면에 추가했고, 설명 파일의 이름과 설명을 적용했습니다. 검증 실행과 IT혁신팀 승인을 거치면 운영 버전이 됩니다.</div>';render()});
+  S.params.forEach(p=>on('tg-'+p[0],'onchange',e=>{S.off[p[0]]=!e.target.checked;render()}));
+  on('tpl','onchange',e=>{S.tpl=e.target.value;S.tplSaved='';render()});
+  on('tplok','onclick',async e=>{const n=$('#tplname').value.trim();if(!n){toast('템플릿 이름을 입력하세요');return}await busy(e.target,700);TPL[n]={...TPL[S.tpl]};S.tpl=n;
+    S.tplSaved=`<span class="st c-ok"><i></i>'${h(n)}' 저장됨</span>`;render()});
+  on('pre','onclick',async e=>{await busy(e.target,900);S.pre=true;render();$('#ack').scrollIntoView({block:'center',behavior:'smooth'})});
+  on('fix','onclick',()=>{S.fixed=true;render()});
+  on('ack','onchange',e=>{S.ack=e.target.checked;render()});
+  on('go','onclick',async()=>{S.pre=false;S.run={step:0};render();window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});await stage(S.run,[800,1700,700,1500]);toast('실행 R-0031이 끝났습니다');
+    window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'})});
+  on('torv','onclick',()=>go('rv'));
+  REVIEW.forEach(r=>{on('ck-'+r.no,'onchange',e=>{S.picked[r.no]=e.target.checked;render()});on('as-'+r.no,'onchange',e=>{S.assign[r.no]=e.target.value;render()})});
+  on('send','onclick',async e=>{await busy(e.target,1500);S.sent='10:42';render();toast('담당자 3명에게 Teams로 발송했습니다');
+    setTimeout(()=>{S.answered=true;if(S.page==='rv')render();toast('MD A가 Teams에서 답변했습니다')},5200)});
+  on('approve','onclick',async e=>{await busy(e.target,800);S.approved=true;render();toast('결과를 승인했습니다. ERP 전달을 진행할 수 있습니다')});
+  on('recheck','onclick',async e=>{await busy(e.target,1600);S.recheck=true;render()});
+  on('deliver','onclick',async()=>{S.deliver={step:0};render();await stage(S.deliver,[900,1100,900,1900]);toast('ELITE 반영 결과를 받았습니다')});
+  on('retry','onclick',async e=>{await busy(e.target,1500);S.retry=true;render()});
+  Object.keys(QA).forEach(k=>on(k,'onclick',()=>ask(k)));
+  on('asked','onclick',()=>{if($('#ask').value.trim())ask('q1')});
+}
+$('#role').onchange=e=>{S.role=e.target.value;S.page=MENU[S.role][0][1][0][0];render(true);toast(e.target.selectedOptions[0].textContent+' 권한으로 접속했습니다')};
+render(true);
+</script>
+</body>
+</html>
